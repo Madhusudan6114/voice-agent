@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gupta Mishthan Bhandar — Voice Order Agent</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --accent: #f59e0b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --ok: #22c55e;
+      --err: #ef4444;
+    }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+    .app {
+      width: 100%;
+      max-width: 640px;
+      background: var(--card);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.4rem; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 18px; }
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--accent);
+      color: #111827;
+    }
+    button.secondary { background: #334155; color: var(--text); }
+    button.danger { background: var(--err); color: #fff; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .status { font-size: 0.85rem; color: var(--muted); margin-bottom: 12px; }
+    .log {
+      background: #0b1220;
+      border-radius: 10px;
+      padding: 14px;
+      height: 280px;
+      overflow-y: auto;
+      font-size: 0.92rem;
+      line-height: 1.45;
+      margin-bottom: 14px;
+    }
+    .msg { margin-bottom: 10px; }
+    .msg.caller { color: #93c5fd; }
+    .msg.agent { color: #fde68a; }
+    .msg.sys { color: var(--muted); font-size: 0.82rem; }
+    .text-row { display: flex; gap: 8px; }
+    input[type="text"] {
+      flex: 1;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>Gupta Mishthan Bhandar — Voice Agent</h1>
+    <div class="sub">Hinglish mithai &amp; snacks order desk (Uncle Ramesh Gupta)</div>
+
+    <div class="controls">
+      <button id="connectBtn">Start Call</button>
+      <button id="talkBtn" class="secondary" disabled>Hold / Click to Speak</button>
+      <button id="interruptBtn" class="secondary" disabled>Interrupt (Barge-In)</button>
+      <button id="hangupBtn" class="danger" disabled>End Call</button>
+    </div>
+
+    <div class="status" id="status">Disconnected</div>
+    <div class="log" id="log"></div>
+
+    <div class="text-row">
+      <input id="textInput" type="text" placeholder="Type Hinglish fallback (e.g. 'ek kilo kaju katli chahiye')" disabled />
+      <button id="sendBtn" disabled>Send</button>
+    </div>
+  </div>
+
+  <script>
+    let ws = null;
+    let mediaStream = null;
+    let audioCtx = null;
+    let processor = null;
+    let pcmChunks = [];
+    let recording = false;
+    let activeAudio = null;
+    let hasCloudStt = false;
+    let hasCloudTts = false;
+    let recognition = null;
+    let cachedVoices = [];
+
+    if ("speechSynthesis" in window) {
+      cachedVoices = window.speechSynthesis.getVoices();
+      window.speechSynthesis.onvoiceschanged = () => {
+        cachedVoices = window.speechSynthesis.getVoices();
+      };
+    }
+
+    const logEl = document.getElementById("log");
+    const statusEl = document.getElementById("status");
+    const connectBtn = document.getElementById("connectBtn");
+    const talkBtn = document.getElementById("talkBtn");
+    const interruptBtn = document.getElementById("interruptBtn");
+    const hangupBtn = document.getElementById("hangupBtn");
+    const textInput = document.getElementById("textInput");
+    const sendBtn = document.getElementById("sendBtn");
+
+    function addLog(cls, text) {
+      const div = document.createElement("div");
+      div.className = "msg " + cls;
+      div.textContent = text;
+      logEl.appendChild(div);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function stopPlayback() {
+      if (activeAudio) {
+        activeAudio.pause();
+        activeAudio = null;
+      }
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    }
+
+    function speakText(text) {
+      if (!("speechSynthesis" in window) || !text) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      const voices = cachedVoices.length ? cachedVoices : window.speechSynthesis.getVoices();
+      const preferred =
+        voices.find(v => /hi-IN/i.test(v.lang)) ||
+        voices.find(v => /en-IN/i.test(v.lang)) ||
+        voices.find(v => /hi|india/i.test(v.name)) ||
+        voices[0];
+      if (preferred) {
+        utter.voice = preferred;
+        utter.lang = preferred.lang;
+      } else {
+        utter.lang = "en-IN";
+      }
+      utter.rate = 1.0;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function encodeWav(samples, sampleRate) {
+      const buffer = new ArrayBuffer(44 + samples.length * 2);
+      const view = new DataView(buffer);
+      const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + samples.length * 2, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, samples.length * 2, true);
+      let off = 44;
+      for (let i = 0; i < samples.length; i++, off += 2) {
+        const s = Math.max(-1, Math.min(1, samples[i]));
+        view.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+      }
+      return new Blob([buffer], { type: "audio/wav" });
+    }
+
+    connectBtn.onclick = () => {
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      ws = new WebSocket(`${proto}://${location.host}/ws/voice`);
+      let audioParts = [];
+
+      ws.onopen = () => {
+        statusEl.textContent = "Connected";
+        connectBtn.disabled = true;
+        talkBtn.disabled = false;
+        interruptBtn.disabled = false;
+        hangupBtn.disabled = false;
+        textInput.disabled = false;
+        sendBtn.disabled = false;
+      };
+
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "session_ready") {
+          hasCloudStt = Boolean(msg.has_cloud_stt);
+          hasCloudTts = Boolean(msg.has_cloud_tts);
+          addLog("sys", `Call ${msg.call_id}: ${msg.disclosure}`);
+          if (!hasCloudTts) {
+            speakText(msg.disclosure);
+          }
+        } else if (msg.type === "clear_audio") {
+          stopPlayback();
+          audioParts = [];
+          addLog("sys", "[Barge-in: audio cleared]");
+        } else if (msg.type === "audio_chunk") {
+          const bin = atob(msg.audio_b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          audioParts.push(bytes);
+        } else if (msg.type === "reply") {
+          const lat = msg.metrics ? ` (${msg.metrics.total_ms} ms)` : "";
+          addLog("agent", `Agent${lat}: ${msg.reply_text}`);
+          if (msg.order_id) {
+            addLog("sys", `Saved Order ID: ${msg.order_id}`);
+          }
+          const ttsProv = msg.metrics && msg.metrics.tts_provider;
+          if (audioParts.length > 0 && ttsProv && ttsProv !== "mock_tts" && ttsProv !== "failed") {
+            const mime = ttsProv === "elevenlabs_tts" ? "audio/mpeg" : "audio/wav";
+            const blob = new Blob(audioParts, { type: mime });
+            audioParts = [];
+            stopPlayback();
+            activeAudio = new Audio(URL.createObjectURL(blob));
+            activeAudio.play().catch(() => speakText(msg.reply_text));
+          } else {
+            audioParts = [];
+            speakText(msg.reply_text);
+          }
+        }
+      };
+
+      ws.onclose = () => {
+        statusEl.textContent = "Disconnected";
+        connectBtn.disabled = false;
+        talkBtn.disabled = true;
+        interruptBtn.disabled = true;
+        hangupBtn.disabled = true;
+        textInput.disabled = true;
+        sendBtn.disabled = true;
+      };
+    };
+
+    hangupBtn.onclick = () => {
+      stopPlayback();
+      if (ws) ws.close();
+    };
+
+    interruptBtn.onclick = () => {
+      stopPlayback();
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "barge_in" }));
+      }
+    };
+
+    talkBtn.onclick = async () => {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!hasCloudStt && SpeechRec) {
+        if (!recording) {
+          stopPlayback();
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "barge_in" }));
+          }
+          recognition = new SpeechRec();
+          recognition.lang = "en-IN";
+          recognition.interimResults = false;
+          recognition.maxAlternatives = 1;
+          recording = true;
+          talkBtn.textContent = "Listening... (Click to Stop)";
+          statusEl.textContent = "Listening via browser mic...";
+          recognition.onresult = (event) => {
+            const transcript = event.results[0][0].transcript.trim();
+            if (transcript && ws && ws.readyState === WebSocket.OPEN) {
+              addLog("caller", `Caller: ${transcript}`);
+              ws.send(JSON.stringify({ type: "text", text: transcript }));
+            }
+          };
+          recognition.onerror = (err) => {
+            addLog("sys", `[Mic speech error: ${err.error}. You can also type below.]`);
+          };
+          recognition.onend = () => {
+            recording = false;
+            talkBtn.textContent = "Hold / Click to Speak";
+            statusEl.textContent = "Connected";
+          };
+          recognition.start();
+        } else {
+          if (recognition) recognition.stop();
+        }
+        return;
+      }
+
+      if (!recording) {
+        stopPlayback();
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "barge_in" }));
+        }
+        mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioCtx = new AudioContext({ sampleRate: 16000 });
+        const src = audioCtx.createMediaStreamSource(mediaStream);
+        processor = audioCtx.createScriptProcessor(4096, 1, 1);
+        pcmChunks = [];
+        processor.onaudioprocess = (e) => {
+          pcmChunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+        };
+        src.connect(processor);
+        processor.connect(audioCtx.destination);
+        recording = true;
+        talkBtn.textContent = "Stop & Send Audio";
+        statusEl.textContent = "Recording...";
+      } else {
+        recording = false;
+        talkBtn.textContent = "Hold / Click to Speak";
+        statusEl.textContent = "Connected";
+        processor.disconnect();
+        mediaStream.getTracks().forEach(t => t.stop());
+        const totalLen = pcmChunks.reduce((a, c) => a + c.length, 0);
+        const merged = new Float32Array(totalLen);
+        let offset = 0;
+        for (const c of pcmChunks) { merged.set(c, offset); offset += c.length; }
+        const wavBlob = encodeWav(merged, audioCtx.sampleRate);
+        await audioCtx.close();
+        addLog("caller", "Caller: [voice utterance]");
+        ws.send(await wavBlob.arrayBuffer());
+      }
+    };
+
+    function sendText() {
+      const txt = textInput.value.trim();
+      if (!txt || !ws || ws.readyState !== WebSocket.OPEN) return;
+      addLog("caller", `Caller: ${txt}`);
+      ws.send(JSON.stringify({ type: "text", text: txt }));
+      textInput.value = "";
+    }
+    sendBtn.onclick = sendText;
+    textInput.onkeydown = (e) => { if (e.key === "Enter") sendText(); };
+  </script>
+</body>
+</html>

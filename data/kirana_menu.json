@@ -1,0 +1,42 @@
+{
+  "shop_name": "Sharma Kirana & General Store",
+  "currency": "INR",
+  "items": [
+    {
+      "item_id": "aashirvaad_atta",
+      "name": "Aashirvaad Whole Wheat Atta",
+      "category": "staples",
+      "aliases": ["atta", "gehun atta", "flour"],
+      "unit": "kg",
+      "allowed_units": ["kg"],
+      "price_per_unit": 58,
+      "min_qty": 1,
+      "max_qty": 25,
+      "available": true
+    },
+    {
+      "item_id": "toor_dal",
+      "name": "Toor Dal",
+      "category": "pulses",
+      "aliases": ["arhar dal", "dal", "toor"],
+      "unit": "kg",
+      "allowed_units": ["kg", "gram"],
+      "price_per_unit": 160,
+      "min_qty": 0.25,
+      "max_qty": 20,
+      "available": true
+    },
+    {
+      "item_id": "amul_butter",
+      "name": "Amul Pasteurised Butter 500g",
+      "category": "dairy",
+      "aliases": ["butter", "makkhan", "amul butter"],
+      "unit": "piece",
+      "allowed_units": ["piece"],
+      "price_per_unit": 275,
+      "min_qty": 1,
+      "max_qty": 10,
+      "available": true
+    }
+  ]
+}

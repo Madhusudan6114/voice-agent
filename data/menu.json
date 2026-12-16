@@ -1,0 +1,152 @@
+{
+  "shop_name": "Gupta Mishthan Bhandar",
+  "currency": "INR",
+  "items": [
+    {
+      "item_id": "kaju_katli",
+      "name": "Kaju Katli",
+      "category": "mithai",
+      "aliases": ["kaju barfi", "cashew katli", "katli", "kaju katri"],
+      "unit": "kg",
+      "allowed_units": ["kg", "gram"],
+      "price_per_unit": 960,
+      "min_qty": 0.25,
+      "max_qty": 20,
+      "available": true
+    },
+    {
+      "item_id": "motichoor_ladoo",
+      "name": "Motichoor Ladoo",
+      "category": "mithai",
+      "aliases": ["motichoor laddu", "boondi ladoo", "ladoo", "laddu"],
+      "unit": "kg",
+      "allowed_units": ["kg", "gram"],
+      "price_per_unit": 520,
+      "min_qty": 0.25,
+      "max_qty": 25,
+      "available": true
+    },
+    {
+      "item_id": "besan_ladoo",
+      "name": "Desi Ghee Besan Ladoo",
+      "category": "mithai",
+      "aliases": ["besan laddu", "besan ladoo", "ghee ladoo"],
+      "unit": "kg",
+      "allowed_units": ["kg", "gram"],
+      "price_per_unit": 640,
+      "min_qty": 0.25,
+      "max_qty": 20,
+      "available": true
+    },
+    {
+      "item_id": "gulab_jamun",
+      "name": "Gulab Jamun",
+      "category": "mithai",
+      "aliases": ["jamun", "kala jamun", "hot gulab jamun"],
+      "unit": "piece",
+      "allowed_units": ["piece", "kg", "gram"],
+      "price_per_unit": 25,
+      "pieces_per_kg": 20,
+      "min_qty": 2,
+      "max_qty": 200,
+      "available": true
+    },
+    {
+      "item_id": "rasmalai",
+      "name": "Kesar Rasmalai",
+      "category": "mithai",
+      "aliases": ["rasmalai", "ras malai", "malai", "kesar rasmalai"],
+      "unit": "piece",
+      "allowed_units": ["piece"],
+      "price_per_unit": 45,
+      "min_qty": 2,
+      "max_qty": 100,
+      "available": true
+    },
+    {
+      "item_id": "jalebi",
+      "name": "Desi Ghee Jalebi",
+      "category": "mithai",
+      "aliases": ["garam jalebi", "jalebi"],
+      "unit": "kg",
+      "allowed_units": ["kg", "gram"],
+      "price_per_unit": 440,
+      "min_qty": 0.25,
+      "max_qty": 15,
+      "available": true
+    },
+    {
+      "item_id": "samosa",
+      "name": "Punjabi Samosa",
+      "category": "snacks",
+      "aliases": ["samosa", "aloo samosa", "samosas"],
+      "unit": "piece",
+      "allowed_units": ["piece"],
+      "price_per_unit": 20,
+      "min_qty": 2,
+      "max_qty": 200,
+      "available": true
+    },
+    {
+      "item_id": "dhokla",
+      "name": "Khaman Dhokla",
+      "category": "snacks",
+      "aliases": ["khaman", "dhokla"],
+      "unit": "kg",
+      "allowed_units": ["kg", "gram", "plate"],
+      "price_per_unit": 320,
+      "plate_kg": 0.25,
+      "min_qty": 0.25,
+      "max_qty": 15,
+      "available": true
+    },
+    {
+      "item_id": "namak_para",
+      "name": "Crispy Namak Para",
+      "category": "namkeen",
+      "aliases": ["namak para", "namakpare", "mathri", "namkeen"],
+      "unit": "kg",
+      "allowed_units": ["kg", "gram"],
+      "price_per_unit": 360,
+      "min_qty": 0.25,
+      "max_qty": 15,
+      "available": true
+    },
+    {
+      "item_id": "mathura_peda",
+      "name": "Mathura Peda",
+      "category": "mithai",
+      "aliases": ["peda", "mathura peda", "kesar peda", "doodh peda"],
+      "unit": "kg",
+      "allowed_units": ["kg", "gram"],
+      "price_per_unit": 560,
+      "min_qty": 0.25,
+      "max_qty": 20,
+      "available": true
+    },
+    {
+      "item_id": "gajar_halwa",
+      "name": "Gajar Ka Halwa",
+      "category": "mithai",
+      "aliases": ["carrot halwa", "gajar halwa", "halwa"],
+      "unit": "kg",
+      "allowed_units": ["kg", "gram"],
+      "price_per_unit": 600,
+      "min_qty": 0.25,
+      "max_qty": 10,
+      "available": false
+    },
+    {
+      "item_id": "malai_ghevar",
+      "name": "Malai Ghevar",
+      "category": "mithai",
+      "aliases": ["ghevar", "ghewar"],
+      "unit": "piece",
+      "allowed_units": ["piece"],
+      "price_per_unit": 350,
+      "min_qty": 1,
+      "max_qty": 10,
+      "available": false
+    }
+  ]
+}

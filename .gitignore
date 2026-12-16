@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Secrets & local runtime data
+.env
+*.db
+*.sqlite3
+logs/
+runtime_data/
+*.json.bak
+scratch/

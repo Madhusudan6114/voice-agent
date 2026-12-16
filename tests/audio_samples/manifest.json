@@ -1,0 +1,110 @@
+[
+  {
+    "id": "utt_01",
+    "file": "utt_01.wav",
+    "transcript": "1 kilo kaju katli chahiye, pickup 6 pm, naam Priya, phone 9876543210.",
+    "confirm_transcript": "Haan confirm kar do.",
+    "expected_item_id": "kaju_katli",
+    "expected_base_qty": 1.0,
+    "expected_total_inr": 960.0
+  },
+  {
+    "id": "utt_02",
+    "file": "utt_02.wav",
+    "transcript": "Dedh kilo motichoor ladoo dena, pickup 5 pm, naam Rahul, phone 9811112222.",
+    "confirm_transcript": "Yes confirm.",
+    "expected_item_id": "motichoor_ladoo",
+    "expected_base_qty": 1.5,
+    "expected_total_inr": 780.0
+  },
+  {
+    "id": "utt_03",
+    "file": "utt_03.wav",
+    "transcript": "Aadha kilo desi ghee jalebi chahiye, pickup 7 pm, naam Amit, phone 9822223333.",
+    "confirm_transcript": "Haan confirm.",
+    "expected_item_id": "jalebi",
+    "expected_base_qty": 0.5,
+    "expected_total_inr": 220.0
+  },
+  {
+    "id": "utt_04",
+    "file": "utt_04.wav",
+    "transcript": "10 piece gulab jamun pack kar do, pickup 6:30 pm, naam Neha, phone 9833334444.",
+    "confirm_transcript": "Confirm kar do.",
+    "expected_item_id": "gulab_jamun",
+    "expected_base_qty": 10.0,
+    "expected_total_inr": 250.0
+  },
+  {
+    "id": "utt_05",
+    "file": "utt_05.wav",
+    "transcript": "6 piece rasmalai chahiye, pickup 8 pm, naam Ananya, phone 9844445555.",
+    "confirm_transcript": "Yes please confirm.",
+    "expected_item_id": "rasmalai",
+    "expected_base_qty": 6.0,
+    "expected_total_inr": 270.0
+  },
+  {
+    "id": "utt_06",
+    "file": "utt_06.wav",
+    "transcript": "12 piece samosa dena, pickup 5 pm, naam Kabir, phone 9855556666.",
+    "confirm_transcript": "Haan confirm.",
+    "expected_item_id": "samosa",
+    "expected_base_qty": 12.0,
+    "expected_total_inr": 240.0
+  },
+  {
+    "id": "utt_07",
+    "file": "utt_07.wav",
+    "transcript": "Paanch sau gram khaman dhokla chahiye, pickup 4 pm, naam Pooja, phone 9866667777.",
+    "confirm_transcript": "Confirm.",
+    "expected_item_id": "dhokla",
+    "expected_base_qty": 0.5,
+    "expected_total_inr": 160.0
+  },
+  {
+    "id": "utt_08",
+    "file": "utt_08.wav",
+    "transcript": "Sava kilo besan ladoo chahiye, pickup 10 am, naam Sunita, phone 9877778888.",
+    "confirm_transcript": "Haan confirm kar do.",
+    "expected_item_id": "besan_ladoo",
+    "expected_base_qty": 1.25,
+    "expected_total_inr": 800.0
+  },
+  {
+    "id": "utt_09",
+    "file": "utt_09.wav",
+    "transcript": "Paav kilo namak para dena, pickup 5 pm, naam Vikram, phone 9888889999.",
+    "confirm_transcript": "Yes confirm.",
+    "expected_item_id": "namak_para",
+    "expected_base_qty": 0.25,
+    "expected_total_inr": 90.0
+  },
+  {
+    "id": "utt_10",
+    "file": "utt_10.wav",
+    "transcript": "2 kilo kaju katli delivery chahiye 8 pm address 12th Main Indiranagar, naam Varun, phone 9899990000.",
+    "confirm_transcript": "Haan confirm.",
+    "expected_item_id": "kaju_katli",
+    "expected_base_qty": 2.0,
+    "expected_total_inr": 1950.0
+  },
+  {
+    "id": "utt_11",
+    "file": "utt_11.wav",
+    "transcript": "Dhai kilo motichoor ladoo dena, pickup 9 am, naam Rajesh, phone 9800112233.",
+    "confirm_transcript": "Confirm kar do.",
+    "expected_item_id": "motichoor_ladoo",
+    "expected_base_qty": 2.5,
+    "expected_total_inr": 1300.0
+  },
+  {
+    "id": "utt_12",
+    "file": "utt_12.wav",
+    "transcript": "2 plate khaman dhokla dena, pickup 6 pm, naam Sneha, phone 9800223344.",
+    "confirm_transcript": "Yes confirm.",
+    "expected_item_id": "dhokla",
+    "expected_base_qty": 0.5,
+    "expected_total_inr": 160.0
+  }
+]

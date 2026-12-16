@@ -1,0 +1,18 @@
+{
+  "tenant_id": "gupta_sweets",
+  "shop_name": "Gupta Mishthan Bhandar",
+  "owner_name": "Ramesh Gupta",
+  "owner_phone": "+919800000000",
+  "city": "Indiranagar, Bengaluru",
+  "shop_address": "Shop 14, 100 Feet Road, Indiranagar, Bengaluru 560038",
+  "hours": "Daily 8:00 AM to 9:30 PM",
+  "delivery_radius_km": 5,
+  "delivery_min_order_inr": 250,
+  "delivery_fee_inr": 30,
+  "languages": ["hi-IN", "en-IN"],
+  "default_language": "hinglish",
+  "greeting_disclosure": "Namaste! Gupta Mishthan Bhandar mein aapka swagat hai. Quality aur order accuracy ke liye yeh call record ki ja rahi hai.",
+  "menu_path": "data/menu.json",
+  "sheet_id_env": "GOOGLE_SHEETS_SPREADSHEET_ID",
+  "max_concurrent_calls": 20
+}

@@ -1,0 +1,18 @@
+{
+  "tenant_id": "sharma_kirana",
+  "shop_name": "Sharma Kirana & General Store",
+  "owner_name": "Vinod Sharma",
+  "owner_phone": "+919811111111",
+  "city": "Koramangala, Bengaluru",
+  "shop_address": "22, 4th Block, Koramangala, Bengaluru 560034",
+  "hours": "Daily 7:30 AM to 10:00 PM",
+  "delivery_radius_km": 3,
+  "delivery_min_order_inr": 200,
+  "delivery_fee_inr": 20,
+  "languages": ["hi-IN", "en-IN"],
+  "default_language": "hinglish",
+  "greeting_disclosure": "Namaste! Sharma Kirana Store mein aapka swagat hai. Quality aur order accuracy ke liye yeh call record ki ja rahi hai.",
+  "menu_path": "data/kirana_menu.json",
+  "sheet_id_env": "GOOGLE_SHEETS_SPREADSHEET_ID",
+  "max_concurrent_calls": 20
+}
