@@ -3,7 +3,9 @@ from __future__ import annotations
 import inspect
 import json
 import logging
+import random
 import re
+import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -225,8 +227,21 @@ def _parse_openai_choice(
     }
 
 
+def _is_temporary_gemini_error(exc: Exception) -> bool:
+    """Return True for transient 429/503/rate-limit/network errors eligible for retry and model fallback."""
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if code in {429, 503}:
+        return True
+    if isinstance(exc, (httpx.TimeoutException, httpx.ConnectError, TimeoutError, ConnectionError)):
+        return True
+    msg = str(exc).upper()
+    return any(tok in msg for tok in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED"))
+
+
 class GeminiBackend:
-    """Free-tier friendly Google Gemini backend using google-genai SDK."""
+    """Free-tier friendly Google Gemini backend using google-genai SDK with bounded retry and model fallback."""
+
+    DEFAULT_FALLBACK_MODELS = ("gemini-3.1-flash-lite-preview", "gemini-flash-lite-latest")
 
     def __init__(
         self,
@@ -234,16 +249,39 @@ class GeminiBackend:
         model: str = "gemini-3.5-flash-lite",
         timeout: float = 8.0,
         client: Any = None,
+        fallback_models: list[str] | tuple[str, ...] | None = DEFAULT_FALLBACK_MODELS,
+        max_attempts_per_model: int = 2,
+        retry_base_seconds: float = 0.2,
+        retry_max_seconds: float = 0.8,
     ) -> None:
         from google import genai
         from google.genai import types
 
         self.model = model
-        # Google GenAI server deadline requires a minimum of 10 seconds (10000 ms)
+        self.fallback_models = [
+            m.strip() for m in (fallback_models or []) if m and m.strip() and m.strip() != model
+        ]
+        # Preserve order without duplicates
+        seen: set[str] = {self.model}
+        ordered_fallbacks: list[str] = []
+        for m in self.fallback_models:
+            if m not in seen:
+                seen.add(m)
+                ordered_fallbacks.append(m)
+        self.models_to_try = [self.model, *ordered_fallbacks]
+        self.max_attempts_per_model = max(1, int(max_attempts_per_model))
+        self.retry_base_seconds = max(0.0, float(retry_base_seconds))
+        self.retry_max_seconds = max(0.0, float(retry_max_seconds))
+
+        # Google GenAI server deadline requires a minimum of 10 seconds (10000 ms).
+        # Disable hidden SDK multi-second retries (attempts=1) so our bounded retry + fallback stays low-latency.
         timeout_ms = max(int(timeout * 1000), 10000)
         self.client = client or genai.Client(
             api_key=api_key,
-            http_options=types.HttpOptions(timeout=timeout_ms),
+            http_options=types.HttpOptions(
+                timeout=timeout_ms,
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
         )
         # Preserve Gemini 3.x thought_signature bytes per function_call id across turns
         self._thought_signatures: dict[str, Any] = {}
@@ -313,11 +351,61 @@ class GeminiBackend:
             tools=gemini_tools,
         )
 
-        try:
-            resp = self.client.models.generate_content(model=self.model, contents=contents, config=cfg)
-        except Exception as exc:
-            logger.exception("Gemini API error (model=%s, type=%s): %s", self.model, type(exc).__name__, exc)
-            raise
+        resp = None
+        last_exc: Exception | None = None
+        for idx, candidate_model in enumerate(self.models_to_try):
+            for attempt in range(self.max_attempts_per_model):
+                try:
+                    resp = self.client.models.generate_content(
+                        model=candidate_model,
+                        contents=contents,
+                        config=cfg,
+                    )
+                    if candidate_model != self.model:
+                        logger.info(
+                            "Gemini fallback model '%s' succeeded (primary '%s' unavailable)",
+                            candidate_model,
+                            self.model,
+                        )
+                    break
+                except Exception as exc:
+                    last_exc = exc
+                    is_temp = _is_temporary_gemini_error(exc)
+                    logger.warning(
+                        "Gemini API error (model=%s, attempt=%d/%d, retryable=%s, type=%s): %s",
+                        candidate_model,
+                        attempt + 1,
+                        self.max_attempts_per_model,
+                        is_temp,
+                        type(exc).__name__,
+                        exc,
+                    )
+                    if not is_temp:
+                        raise
+                    if attempt + 1 < self.max_attempts_per_model and self.retry_base_seconds > 0:
+                        delay = min(
+                            self.retry_max_seconds,
+                            self.retry_base_seconds * (2**attempt) + random.uniform(0.0, 0.15),
+                        )
+                        time.sleep(delay)
+            if resp is not None:
+                break
+            if idx + 1 < len(self.models_to_try):
+                logger.warning(
+                    "Exhausted retries on Gemini model '%s'; falling back to '%s'",
+                    candidate_model,
+                    self.models_to_try[idx + 1],
+                )
+
+        if resp is None:
+            logger.error(
+                "All Gemini models failed (%s); last error (%s): %s",
+                ", ".join(self.models_to_try),
+                type(last_exc).__name__ if last_exc else "Unknown",
+                last_exc,
+            )
+            assert last_exc is not None
+            raise last_exc
 
         blocks: list[dict[str, Any]] = []
         candidates = getattr(resp, "candidates", None) or []
@@ -492,6 +580,9 @@ def select_llm_backend(
             api_key=settings.gemini_api_key,
             model=settings.gemini_model,
             timeout=settings.llm_timeout_seconds,
+            fallback_models=settings.gemini_fallback_models,
+            max_attempts_per_model=settings.gemini_max_retries_per_model,
+            retry_base_seconds=settings.gemini_retry_base_seconds,
         )
     if prov == "groq" or (prov == "auto" and _has_real_key(settings.groq_api_key)):
         if not _has_real_key(settings.groq_api_key):

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
+import pytest
 
 from agent.llm_agent import (
     AnthropicBackend,
@@ -17,7 +19,9 @@ from agent.llm_agent import (
 from agent.notifier import OwnerNotifier
 from agent.sheets_client import SheetsWriter
 from agent.store import OrderStore
+from agent.stt_tts import MockSTT, MockTTS, ResilientSTT, ResilientTTS
 from agent.tools import TOOL_SCHEMAS, OrderToolbox
+from agent.voice_pipeline import VoiceSession
 from config.settings import Settings
 
 
@@ -257,3 +261,151 @@ def test_groq_and_ollama_backends_via_mock_transport():
     )
     assert r_ol["stop_reason"] == "tool_use"
     assert r_ol["content"][0]["input"] == {"query": "peda"}
+
+
+class _FakeTemporaryError(Exception):
+    def __init__(self, code: int, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def test_gemini_503_and_429_retry_and_fallback_preserves_tools(tmp_path: Path, caplog):
+    attempts: list[dict] = []
+
+    class FallbackFakeModels:
+        def generate_content(self, *, model, contents, config):
+            attempts.append({"model": model, "contents": contents, "config": config})
+            if model == "gemini-3.5-flash-lite":
+                raise _FakeTemporaryError(503, "503 UNAVAILABLE - high demand")
+            if model == "gemini-3.1-flash-lite-preview":
+                raise _FakeTemporaryError(429, "429 RESOURCE_EXHAUSTED")
+            # Second fallback succeeds with identical tool-calling behavior
+            return SimpleNamespace(
+                candidates=[
+                    SimpleNamespace(
+                        content=SimpleNamespace(
+                            parts=[
+                                SimpleNamespace(
+                                    text=None,
+                                    thought=False,
+                                    thought_signature=b"sig-123",
+                                    function_call=SimpleNamespace(
+                                        id="fc_fb_1",
+                                        name="lookup_menu",
+                                        args={"query": "peda"},
+                                    ),
+                                )
+                            ]
+                        )
+                    )
+                ],
+                usage_metadata=SimpleNamespace(prompt_token_count=70, candidates_token_count=15),
+            )
+
+    caplog.set_level(logging.INFO)
+    backend = GeminiBackend(
+        api_key="AIzaSecretShouldNeverAppearInLogs",
+        model="gemini-3.5-flash-lite",
+        fallback_models=["gemini-3.1-flash-lite-preview", "gemini-flash-lite-latest"],
+        max_attempts_per_model=2,
+        retry_base_seconds=0.0,
+        client=SimpleNamespace(models=FallbackFakeModels()),
+    )
+    res = backend.complete(
+        system_prompt="Shop system prompt",
+        messages=[{"role": "user", "content": "ek kilo peda chahiye"}],
+        tools=TOOL_SCHEMAS,
+        temperature=0.2,
+    )
+
+    # 2 attempts on primary + 2 attempts on 1st fallback + 1 attempt on 2nd fallback
+    assert [a["model"] for a in attempts] == [
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite-preview",
+        "gemini-3.1-flash-lite-preview",
+        "gemini-flash-lite-latest",
+    ]
+    # Exact same prompt, history, and tool schema forwarded to fallback
+    assert attempts[0]["config"].system_instruction == attempts[-1]["config"].system_instruction
+    assert len(attempts[0]["config"].tools[0].function_declarations) == len(
+        attempts[-1]["config"].tools[0].function_declarations
+    )
+    assert res["stop_reason"] == "tool_use"
+    assert res["content"][0]["name"] == "lookup_menu"
+    assert "AIzaSecretShouldNeverAppearInLogs" not in caplog.text
+
+
+def test_gemini_env_model_config_and_non_retryable_error(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaTestEnvKey")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-3.1-flash-lite-preview")
+    monkeypatch.setenv("GEMINI_FALLBACK_MODELS", "gemini-flash-lite-latest,gemini-3-flash-preview")
+    monkeypatch.setenv("GEMINI_MAX_RETRIES_PER_MODEL", "3")
+    monkeypatch.setenv("VOICE_PIPELINE_MODE", "live")
+
+    settings = Settings(database_url=f"sqlite:///{tmp_path / 'env.db'}", runtime_dir=tmp_path)
+    tb = _make_toolbox(tmp_path, settings)
+    backend = select_llm_backend(settings, tb, "draft-env")
+    assert isinstance(backend, GeminiBackend)
+    assert backend.models_to_try == [
+        "gemini-3.1-flash-lite-preview",
+        "gemini-flash-lite-latest",
+        "gemini-3-flash-preview",
+    ]
+    assert backend.max_attempts_per_model == 3
+
+    # Non-retryable 400 fails immediately without hitting fallbacks
+    called_models: list[str] = []
+
+    class BadArgModels:
+        def generate_content(self, *, model, contents, config):
+            called_models.append(model)
+            raise _FakeTemporaryError(400, "400 INVALID_ARGUMENT")
+
+    backend.client = SimpleNamespace(models=BadArgModels())
+    with pytest.raises(_FakeTemporaryError):
+        backend.complete(
+            system_prompt="sys",
+            messages=[{"role": "user", "content": "hi"}],
+            tools=[],
+        )
+    assert called_models == ["gemini-3.1-flash-lite-preview"]
+
+
+@pytest.mark.asyncio
+async def test_voice_session_graceful_fallback_when_all_gemini_models_503(tmp_path: Path, caplog):
+    class AllDownModels:
+        def generate_content(self, *, model, contents, config):
+            raise _FakeTemporaryError(503, "503 UNAVAILABLE - high demand")
+
+    settings = Settings(database_url=f"sqlite:///{tmp_path / 'down.db'}", runtime_dir=tmp_path)
+    tb = _make_toolbox(tmp_path, settings)
+    backend = GeminiBackend(
+        api_key="AIzaSecretNeverLogged",
+        model="gemini-3.5-flash-lite",
+        fallback_models=["gemini-3.1-flash-lite-preview"],
+        max_attempts_per_model=2,
+        retry_base_seconds=0.0,
+        client=SimpleNamespace(models=AllDownModels()),
+    )
+    agent = VoiceOrderAgent(settings=settings, toolbox=tb, backend=backend, order_draft_id="d-down")
+
+    async def _noop_send(_b: bytes) -> None:
+        return None
+
+    session = VoiceSession(
+        call_id="call-down",
+        agent=agent,
+        stt=ResilientSTT(MockSTT()),
+        tts=ResilientTTS(MockTTS()),
+        send_audio_cb=_noop_send,
+    )
+
+    caplog.set_level(logging.WARNING)
+    res = await session.process_text_turn("ek kilo peda chahiye")
+    assert res["escalated"] is True
+    assert "Ramesh ji" in res["reply_text"]
+    assert "gemini-3.5-flash-lite" in caplog.text
+    assert "503 UNAVAILABLE" in caplog.text
+    assert "AIzaSecretNeverLogged" not in caplog.text

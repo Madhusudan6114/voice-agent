@@ -39,6 +39,22 @@ class Settings:
     claude_model: str = field(default_factory=lambda: os.getenv("CLAUDE_MODEL", "claude-sonnet-4-20250514"))
     gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""))
     gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"))
+    gemini_fallback_models: list[str] = field(
+        default_factory=lambda: [
+            m.strip()
+            for m in os.getenv(
+                "GEMINI_FALLBACK_MODELS",
+                "gemini-3.1-flash-lite-preview,gemini-flash-lite-latest",
+            ).split(",")
+            if m.strip()
+        ]
+    )
+    gemini_max_retries_per_model: int = field(
+        default_factory=lambda: max(1, int(os.getenv("GEMINI_MAX_RETRIES_PER_MODEL", "2")))
+    )
+    gemini_retry_base_seconds: float = field(
+        default_factory=lambda: float(os.getenv("GEMINI_RETRY_BASE_SECONDS", "0.2"))
+    )
     groq_api_key: str = field(default_factory=lambda: os.getenv("GROQ_API_KEY", ""))
     groq_model: str = field(default_factory=lambda: os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"))
     ollama_base_url: str = field(default_factory=lambda: os.getenv("OLLAMA_BASE_URL", "http://localhost:11434/v1"))

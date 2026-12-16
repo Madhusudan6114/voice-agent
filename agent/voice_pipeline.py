@@ -161,8 +161,18 @@ class VoiceSession:
             reply_text = turn_res.reply_text
             self.tool_calls.extend(turn_res.tool_calls)
         except Exception as exc:
-            logger.exception("Call %s LLM failure (%s): %s", self.call_id, type(exc).__name__, exc)
-            self.agent.toolbox.escalate_to_human("llm_provider_outage")
+            model_name = getattr(getattr(self.agent, "backend", None), "model", "unknown")
+            logger.exception(
+                "Call %s LLM failure (model=%s, type=%s): %s",
+                self.call_id,
+                model_name,
+                type(exc).__name__,
+                exc,
+            )
+            try:
+                self.agent.toolbox.escalate_to_human("llm_provider_outage")
+            except Exception as esc_exc:
+                logger.warning("Call %s failed to log escalation: %s", self.call_id, esc_exc)
             self.agent.escalated = True
             reply_text = "Maaf kijiye, thoda system issue aa raha hai. Ramesh ji aapko jaldi call back karenge."
         llm_ms = (time.perf_counter() - t_llm0) * 1000.0
